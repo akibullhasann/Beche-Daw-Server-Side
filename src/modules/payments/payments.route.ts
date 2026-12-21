@@ -1,2 +1,8 @@
-// payments - Express Router: map /api/v1 endpoints to middleware and controller handlers.
-export {};
+
+import { Router } from "express";
+
+import paymentsController from "./payments.controller.ts";
+
+export const paymentRouter = Router();
+
+paymentRouter.get('/', paymentsController.getAllPayments);
