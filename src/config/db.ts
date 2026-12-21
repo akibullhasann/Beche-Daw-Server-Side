@@ -13,6 +13,8 @@ export async function connectToMongoDB() {
   }
 }
 
+export const db = client.db('bechedawDB');
+
 // Call this only when your application terminates
 export async function disconnectFromMongoDB() {
   await client.close();

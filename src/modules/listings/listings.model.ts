@@ -1,4 +1,5 @@
 import type { ObjectId } from "mongodb";
+import { db } from "../../config/db.ts";
 
 export type ListingCondition = "new" | "like-new" | "used" | "refurbished";
 
@@ -91,3 +92,6 @@ export interface ListingSummary {
   location: string;
   coverImage?: string;
 }
+
+
+export const listingsCollection = db.collection<ListingDocument>('listings')

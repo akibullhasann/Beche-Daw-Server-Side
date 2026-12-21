@@ -1,2 +1,8 @@
-// listings - Express Router: map /api/v1 endpoints to middleware and controller handlers.
-export {};
+
+import express, { type Request, type Response } from 'express';
+import listingsController from './listings.controller.ts';
+
+
+export const listingsRouter = express.Router();
+
+listingsRouter.get('/', listingsController.getListings);
