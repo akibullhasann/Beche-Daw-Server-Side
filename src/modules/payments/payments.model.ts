@@ -9,6 +9,7 @@ export interface PaymentDocument {
   orderId: ObjectId;
   transactionId: string;
   amount: number;
+  currency: string;
   method: string;
   status: PaymentStatus;
   gatewayResponse?: Record<string, unknown>;
@@ -20,6 +21,7 @@ export interface CreatePaymentInput {
   orderId: string;
   transactionId: string;
   amount: number;
+  currency: string;
   method: string;
   status?: PaymentStatus;
 }
