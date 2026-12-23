@@ -1,9 +1,11 @@
 import type { Request, Response } from 'express';
 import {
   ASSIGNABLE_ROLES,
+  SELLER_STATUSES,
   type AssignableRole,
+  type SellerStatus,
 } from './admin.model.ts';
-import { listUsers, updateUserRole } from './admin.service.ts';
+import { listUsers, updateSellerStatus, updateUserRole } from './admin.service.ts';
 
 export const getAllUsers = async (_req: Request, res: Response) => {
   try {
@@ -17,16 +19,41 @@ export const getAllUsers = async (_req: Request, res: Response) => {
 export const changeUserRole = async (req: Request, res: Response) => {
   const { id } = req.params;
   const role = req.body?.role;
+  const sellerStatus = req.body?.sellerStatus;
 
   if (typeof id !== 'string') {
     res.status(400).json({ error: 'Invalid user id.' });
     return;
   }
 
-  if (
-    typeof role !== 'string' ||
-    !ASSIGNABLE_ROLES.includes(role as AssignableRole)
-  ) {
+  const hasRole = typeof role === 'string';
+  const hasSellerStatus = typeof sellerStatus === 'string';
+  if (hasRole === hasSellerStatus) {
+    res.status(400).json({ error: 'Provide either role or sellerStatus.' });
+    return;
+  }
+
+  if (hasSellerStatus) {
+    if (!SELLER_STATUSES.includes(sellerStatus as SellerStatus)) {
+      res.status(400).json({ error: 'Invalid seller status.' });
+      return;
+    }
+    try {
+      const updated = await updateSellerStatus(id, sellerStatus as SellerStatus);
+      if (!updated) {
+        res.status(404).json({ error: 'Seller not found.' });
+        return;
+      }
+      res.json({ data: updated });
+      return;
+    } catch (error) {
+      console.error('Could not update seller status', error);
+      res.status(500).json({ error: 'Could not update seller status. Please try again.' });
+      return;
+    }
+  }
+
+  if (!ASSIGNABLE_ROLES.includes(role as AssignableRole)) {
     res.status(400).json({ error: 'Invalid role.' });
     return;
   }

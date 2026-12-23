@@ -3,12 +3,15 @@ import type { ObjectId } from 'mongodb';
 export const ASSIGNABLE_ROLES = ['user', 'seller', 'admin'] as const;
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
+export const SELLER_STATUSES = ['pending', 'approved', 'rejected'] as const;
+export type SellerStatus = (typeof SELLER_STATUSES)[number];
+
 export type AdminUserSummary = {
   id: string;
   name: string;
   email: string;
   role: AssignableRole;
-  sellerStatus: 'pending' | 'approved' | 'rejected' | null;
+  sellerStatus: SellerStatus | null;
   image?: string | null;
   createdAt?: string | null;
 };
