@@ -1,8 +1,9 @@
-
-import express, { type Request, type Response } from 'express';
+import express from 'express';
+import { requireApprovedSeller } from '../../middlewares/require-approved-seller.ts';
 import listingsController from './listings.controller.ts';
-
 
 export const listingsRouter = express.Router();
 
+listingsRouter.use(express.json());
 listingsRouter.get('/', listingsController.getListings);
+listingsRouter.post('/', requireApprovedSeller, listingsController.postListing);
