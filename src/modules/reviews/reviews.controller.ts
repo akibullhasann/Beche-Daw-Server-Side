@@ -1,2 +1,34 @@
-// reviews - HTTP layer only: read req.params/query/body, call service, send API response.
-export {};
+import type { Request, Response } from "express";
+import { createReview, loadMyReviews } from "./reviews.service.ts";
+
+const getMyReviews = async (_req: Request, res: Response) => {
+  try {
+    const reviews = await loadMyReviews(res.locals.user.id);
+    res.json({ data: reviews });
+  } catch (error) {
+    console.error("Could not load reviews", error);
+    res.status(500).json({ error: "Could not load your reviews." });
+  }
+};
+
+const postReview = async (req: Request, res: Response) => {
+  try {
+    // reviewerId comes from verified auth middleware, never from req.body.
+    const result = await createReview(res.locals.user.id, req.body ?? {});
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+
+    res.status(201).json({
+      success: true,
+      message: "Review submitted",
+      data: { review: result.review },
+    });
+  } catch (error) {
+    console.error("Could not save review", error);
+    res.status(500).json({ error: "Could not save your review." });
+  }
+};
+
+export default { getMyReviews, postReview };

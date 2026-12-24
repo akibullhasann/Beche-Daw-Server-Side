@@ -25,8 +25,24 @@ export interface OrderDocument {
   amount: number;
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
+  shippedAt?: Date;
+  deliveredAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
 
+/** In-app notifications created when an order status changes. */
+export interface OrderNotificationDocument {
+  _id: ObjectId;
+  userId: ObjectId;
+  orderId: ObjectId;
+  type: "order_delivered";
+  title: string;
+  message: string;
+  createdAt: Date;
+  read: boolean;
+}
+
 export const ordersCollection = db.collection<OrderDocument>("orders");
+export const notificationsCollection =
+  db.collection<OrderNotificationDocument>("notifications");

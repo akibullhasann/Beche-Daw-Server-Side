@@ -1,19 +1,31 @@
 import { ObjectId } from "mongodb";
+import { reviewsCollection } from "../reviews/reviews.model.ts";
 import {
+  notificationsCollection,
   ordersCollection,
   type OrderDocument,
+  type OrderNotificationDocument,
 } from "./orders.model.ts";
 
-// Load only the logged-in user's placed orders (newest first).
+// Load only the logged-in user's placed orders (newest first), marking reviewed ones.
 export const loadBuyerOrders = async (
   buyerId: string
-): Promise<OrderDocument[]> => {
+): Promise<(OrderDocument & { reviewed: boolean })[]> => {
   if (!ObjectId.isValid(buyerId)) return [];
 
-  return ordersCollection
-    .find({ buyerId: new ObjectId(buyerId) })
-    .sort({ createdAt: -1 })
-    .toArray();
+  const [orders, reviews] = await Promise.all([
+    ordersCollection
+      .find({ buyerId: new ObjectId(buyerId) })
+      .sort({ createdAt: -1 })
+      .toArray(),
+    reviewsCollection.find({ reviewerId: new ObjectId(buyerId) }).toArray(),
+  ]);
+  const reviewedIds = new Set(reviews.map((review) => String(review.orderId)));
+
+  return orders.map((order) => ({
+    ...order,
+    reviewed: reviewedIds.has(String(order._id)),
+  }));
 };
 
 // Load only the logged-in seller's received orders (newest first).
@@ -25,6 +37,19 @@ export const loadSellerSales = async (
   return ordersCollection
     .find({ sellerId: new ObjectId(sellerId) })
     .sort({ createdAt: -1 })
+    .toArray();
+};
+
+// Load only the logged-in user's latest notifications (newest first).
+export const loadNotifications = async (
+  userId: string
+): Promise<OrderNotificationDocument[]> => {
+  if (!ObjectId.isValid(userId)) return [];
+
+  return notificationsCollection
+    .find({ userId: new ObjectId(userId) })
+    .sort({ createdAt: -1 })
+    .limit(5)
     .toArray();
 };
 
@@ -59,9 +84,10 @@ export const markOrderShipped = async (
     };
   }
 
+  const now = new Date();
   const updated = await ordersCollection.findOneAndUpdate(
     { ...filter, paymentStatus: "paid", orderStatus: "confirmed" },
-    { $set: { orderStatus: "shipped", updatedAt: new Date() } },
+    { $set: { orderStatus: "shipped", shippedAt: now, updatedAt: now } },
     { returnDocument: "after" }
   );
 
@@ -71,6 +97,91 @@ export const markOrderShipped = async (
       status: 422,
       error: "Order status changed; please refresh and try again.",
     };
+  }
+
+  return { ok: true, order: updated };
+};
+
+export type DeliverResult =
+  | { ok: true; order: OrderDocument }
+  | { ok: false; status: 400 | 404 | 422; error: string };
+
+// Buyer confirms delivery of their own shipped order (Q26 resolved: buyer marks delivered).
+export const markOrderDelivered = async (
+  buyerId: string,
+  orderId: string
+): Promise<DeliverResult> => {
+  if (!ObjectId.isValid(buyerId) || !ObjectId.isValid(orderId)) {
+    return { ok: false, status: 400, error: "Invalid order id." };
+  }
+
+  const filter = {
+    _id: new ObjectId(orderId),
+    buyerId: new ObjectId(buyerId),
+  };
+
+  const existing = await ordersCollection.findOne(filter);
+  if (!existing) {
+    return { ok: false, status: 404, error: "Order not found." };
+  }
+  if (existing.orderStatus !== "shipped") {
+    return {
+      ok: false,
+      status: 422,
+      error: "Only shipped orders can be marked as delivered.",
+    };
+  }
+
+  const now = new Date();
+  const updated = await ordersCollection.findOneAndUpdate(
+    { ...filter, orderStatus: "shipped" },
+    {
+      $set: {
+        orderStatus: "delivered",
+        deliveredAt: now,
+        updatedAt: now,
+      },
+    },
+    { returnDocument: "after" }
+  );
+
+  if (!updated) {
+    return {
+      ok: false,
+      status: 422,
+      error: "Order status changed; please refresh and try again.",
+    };
+  }
+
+  // In-app notification records for both parties (no email/push provider configured).
+  const orderRef = `#${String(updated._id).slice(-6).toUpperCase()}`;
+  const notifications: OrderNotificationDocument[] = [
+    {
+      _id: new ObjectId(),
+      userId: updated.buyerId,
+      orderId: updated._id,
+      type: "order_delivered",
+      title: "Order delivered",
+      message: `You confirmed delivery of ${orderRef}.`,
+      createdAt: now,
+      read: false,
+    },
+    {
+      _id: new ObjectId(),
+      userId: updated.sellerId,
+      orderId: updated._id,
+      type: "order_delivered",
+      title: "Buyer confirmed delivery",
+      message: `The buyer confirmed delivery of ${orderRef}.`,
+      createdAt: now,
+      read: false,
+    },
+  ];
+  try {
+    await notificationsCollection.insertMany(notifications);
+  } catch (error) {
+    // The order is already delivered, so a notification problem must not fail the request.
+    console.error("Could not save delivery notifications", error);
   }
 
   return { ok: true, order: updated };
