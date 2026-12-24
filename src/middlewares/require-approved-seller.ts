@@ -54,7 +54,7 @@ export async function requireApprovedSeller(
     }
 
     if (user.role !== 'seller' || user.sellerStatus !== 'approved') {
-      res.status(403).json({ error: 'Only approved sellers can create listings.' });
+      res.status(403).json({ error: 'Only approved sellers can perform this action.' });
       return;
     }
 
