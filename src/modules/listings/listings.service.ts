@@ -10,6 +10,18 @@ export const loadListings = async (): Promise<ListingDocument[]> => {
   return cursor.toArray();
 };
 
+// Load only the logged-in seller's own listings (newest first).
+export const loadSellerListings = async (
+  sellerId: string
+): Promise<ListingDocument[]> => {
+  if (!ObjectId.isValid(sellerId)) return [];
+
+  return listingsCollection
+    .find({ sellerId: new ObjectId(sellerId) })
+    .sort({ createdAt: -1 })
+    .toArray();
+};
+
 // Saves one listing document to MongoDB.
 export const createListing = async (
   input: CreateListingInput & { sellerId: string }

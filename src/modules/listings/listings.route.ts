@@ -6,4 +6,5 @@ export const listingsRouter = express.Router();
 
 listingsRouter.use(express.json());
 listingsRouter.get('/', listingsController.getListings);
+listingsRouter.get('/mine', requireApprovedSeller, listingsController.getMyListings);
 listingsRouter.post('/', requireApprovedSeller, listingsController.postListing);
