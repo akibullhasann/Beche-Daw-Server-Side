@@ -20,6 +20,8 @@ export interface OrderDocument {
   listingTitle: string;
   buyerName?: string;
   buyerLocation?: string;
+  sellerName?: string;
+  sellerLocation?: string;
   amount: number;
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;

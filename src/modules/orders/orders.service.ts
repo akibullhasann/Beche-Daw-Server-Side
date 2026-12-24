@@ -4,6 +4,18 @@ import {
   type OrderDocument,
 } from "./orders.model.ts";
 
+// Load only the logged-in user's placed orders (newest first).
+export const loadBuyerOrders = async (
+  buyerId: string
+): Promise<OrderDocument[]> => {
+  if (!ObjectId.isValid(buyerId)) return [];
+
+  return ordersCollection
+    .find({ buyerId: new ObjectId(buyerId) })
+    .sort({ createdAt: -1 })
+    .toArray();
+};
+
 // Load only the logged-in seller's received orders (newest first).
 export const loadSellerSales = async (
   sellerId: string
