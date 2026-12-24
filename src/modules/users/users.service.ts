@@ -11,6 +11,7 @@ function toProfileDto(user: UserDocument): ProfileDto {
     name: user.name,
     email: user.email,
     phone: user.phone ?? "",
+    address: user.address ?? "",
     role: user.role ?? "user",
     sellerStatus: user.sellerStatus ?? null,
     profileImage: user.profileImage ?? null,
@@ -26,6 +27,7 @@ export const loadProfile = async (userId: string): Promise<ProfileDto | null> =>
         name: 1,
         email: 1,
         phone: 1,
+        address: 1,
         role: 1,
         sellerStatus: 1,
         profileImage: 1,
@@ -39,16 +41,21 @@ export type UpdateProfileResult =
   | { ok: true; profile: ProfileDto }
   | { ok: false; status: 400 | 404; error: string };
 
-// Only name and phone are editable here — never role, sellerStatus, email, etc.
+// Only name, phone, address and photo are editable here — never role, sellerStatus, email, etc.
 export const updateProfile = async (
   userId: string,
-  input: { name?: unknown; phone?: unknown; profileImage?: unknown }
+  input: {
+    name?: unknown;
+    phone?: unknown;
+    address?: unknown;
+    profileImage?: unknown;
+  }
 ): Promise<UpdateProfileResult> => {
   if (!ObjectId.isValid(userId)) {
     return { ok: false, status: 400, error: "Invalid user id." };
   }
 
-  const set: Partial<Pick<UserDocument, "name" | "phone" | "profileImage">> = {};
+  const set: Partial<Pick<UserDocument, "name" | "phone" | "address" | "profileImage">> = {};
 
   if (input.name !== undefined) {
     if (typeof input.name !== "string") {
@@ -90,6 +97,21 @@ export const updateProfile = async (
       }
       set.phone = phone;
     }
+  }
+
+  if (input.address !== undefined) {
+    if (typeof input.address !== "string") {
+      return { ok: false, status: 400, error: "Address must be text." };
+    }
+    const address = input.address.trim();
+    if (address.length > 300) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Address must be 300 characters or fewer.",
+      };
+    }
+    set.address = address || null;
   }
 
   if (input.profileImage !== undefined) {
@@ -138,6 +160,7 @@ export const updateProfile = async (
         name: 1,
         email: 1,
         phone: 1,
+        address: 1,
         role: 1,
         sellerStatus: 1,
         profileImage: 1,

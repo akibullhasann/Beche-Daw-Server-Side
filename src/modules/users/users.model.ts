@@ -6,9 +6,13 @@ export interface UserDocument {
   name: string;
   email: string;
   phone?: string | null;
+  address?: string | null;
   role?: "user" | "seller" | "admin";
   sellerStatus?: "pending" | "approved" | "rejected" | null;
   profileImage?: string | null;
+  businessName?: string;
+  businessDescription?: string;
+  nidOrDocument?: string | null;
 }
 
 export interface ProfileDto {
@@ -16,6 +20,7 @@ export interface ProfileDto {
   name: string;
   email: string;
   phone: string;
+  address: string;
   role: string;
   sellerStatus: string | null;
   profileImage: string | null;

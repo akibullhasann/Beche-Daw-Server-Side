@@ -34,6 +34,7 @@ const patchMyProfile = async (req: Request, res: Response) => {
     const result = await updateProfile(userId, {
       name: body.name,
       phone: body.phone,
+      address: body.address,
       profileImage: body.profileImage,
     });
     if (!result.ok) {

@@ -1,5 +1,12 @@
 import type { Request, Response } from "express";
-import { createListing, loadListings, loadSellerListings } from "./listings.service.ts";
+import {
+  createListing,
+  loadAdminListings,
+  loadListings,
+  loadSellerListings,
+  setListingFeatured,
+  setListingStatus,
+} from "./listings.service.ts";
 
 const getListings = async (_req: Request, res: Response) => {
   const listings = await loadListings();
@@ -39,8 +46,60 @@ const postListing = async (req: Request, res: Response) => {
   }
 };
 
+const getAdminListings = async (_req: Request, res: Response) => {
+  try {
+    res.json({ data: await loadAdminListings() });
+  } catch (error) {
+    console.error("Could not load admin listings", error);
+    res.status(500).json({ error: "Could not load listings." });
+  }
+};
+
+const patchListingStatus = async (req: Request, res: Response) => {
+  const status = req.body?.status;
+  if (status !== "approved" && status !== "rejected") {
+    res.status(400).json({ error: "Status must be approved or rejected." });
+    return;
+  }
+
+  try {
+    const updated = await setListingStatus(String(req.params.id), status);
+    if (!updated) {
+      res.status(404).json({ error: "Listing not found or already sold." });
+      return;
+    }
+    res.json({ data: updated });
+  } catch (error) {
+    console.error("Could not update listing status", error);
+    res.status(500).json({ error: "Could not update the listing." });
+  }
+};
+
+const patchListingFeatured = async (req: Request, res: Response) => {
+  const isFeatured = req.body?.isFeatured;
+  if (typeof isFeatured !== "boolean") {
+    res.status(400).json({ error: "isFeatured must be true or false." });
+    return;
+  }
+
+  try {
+    const updated = await setListingFeatured(String(req.params.id), isFeatured);
+    if (!updated) {
+      res.status(404).json({ error: "Listing not found or not live." });
+      return;
+    }
+    res.json({ data: updated });
+  } catch (error) {
+    console.error("Could not update featured listing", error);
+    res.status(500).json({ error: "Could not update the listing." });
+  }
+};
+
 export default {
+  getAdminListings,
   getListings,
   getMyListings,
+  patchListingFeatured,
+  patchListingStatus,
   postListing,
 };

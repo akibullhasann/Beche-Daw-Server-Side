@@ -22,6 +22,55 @@ export const loadSellerListings = async (
     .toArray();
 };
 
+// Admin: every listing with its seller's name (newest first).
+export const loadAdminListings = async () =>
+  listingsCollection
+    .aggregate([
+      { $sort: { createdAt: -1 } },
+      {
+        $lookup: {
+          from: "users",
+          localField: "sellerId",
+          foreignField: "_id",
+          as: "seller",
+        },
+      },
+      { $set: { sellerName: { $first: "$seller.name" } } },
+      { $unset: "seller" }, // never send the seller's private fields
+    ])
+    .toArray();
+
+// Admin: approve or reject. Sold listings cannot be changed.
+export const setListingStatus = async (
+  id: string,
+  status: "approved" | "rejected"
+) => {
+  if (!ObjectId.isValid(id)) return null;
+
+  return listingsCollection.findOneAndUpdate(
+    { _id: new ObjectId(id), status: { $ne: "sold" } },
+    {
+      $set: {
+        status,
+        updatedAt: new Date(),
+        ...(status === "rejected" && { isFeatured: false }),
+      },
+    },
+    { returnDocument: "after" }
+  );
+};
+
+// Admin: only live listings can be featured.
+export const setListingFeatured = async (id: string, isFeatured: boolean) => {
+  if (!ObjectId.isValid(id)) return null;
+
+  return listingsCollection.findOneAndUpdate(
+    { _id: new ObjectId(id), status: { $in: ["approved", "active"] } },
+    { $set: { isFeatured, updatedAt: new Date() } },
+    { returnDocument: "after" }
+  );
+};
+
 // Saves one listing document to MongoDB.
 export const createListing = async (
   input: CreateListingInput & { sellerId: string }

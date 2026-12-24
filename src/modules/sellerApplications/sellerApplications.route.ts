@@ -1,2 +1,12 @@
-// sellerApplications - Express Router: map /api/v1 endpoints to middleware and controller handlers.
-export {};
+import express from "express";
+import { requireAuth } from "../../middlewares/require-auth.ts";
+import sellerApplicationsController from "./sellerApplications.controller.ts";
+
+export const sellerApplicationsRouter = express.Router();
+
+sellerApplicationsRouter.post(
+  "/",
+  requireAuth,
+  express.json(),
+  sellerApplicationsController.postApplication
+);
