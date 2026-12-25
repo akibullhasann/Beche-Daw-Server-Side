@@ -1,9 +1,11 @@
 import type { Request, Response } from "express";
 import {
+  loadAllOrders,
   loadBuyerOrders,
   loadNotifications,
   loadSellerSales,
   markOrderDelivered,
+  markOrderRefunded,
   markOrderShipped,
 } from "./orders.service.ts";
 
@@ -36,6 +38,34 @@ const getMySales = async (_req: Request, res: Response) => {
   } catch (error) {
     console.error("Could not load seller sales", error);
     res.status(500).json({ error: "Could not load your sales." });
+  }
+};
+
+const getAdminOrders = async (_req: Request, res: Response) => {
+  try {
+    res.json({ data: await loadAllOrders() });
+  } catch (error) {
+    console.error("Could not load admin orders", error);
+    res.status(500).json({ error: "Could not load orders." });
+  }
+};
+
+const patchOrderStatus = async (req: Request, res: Response) => {
+  if (req.body?.status !== "refunded") {
+    res.status(400).json({ error: "Status must be refunded." });
+    return;
+  }
+
+  try {
+    const updated = await markOrderRefunded(String(req.params.id));
+    if (!updated) {
+      res.status(404).json({ error: "Order not found or not paid." });
+      return;
+    }
+    res.json({ data: updated });
+  } catch (error) {
+    console.error("Could not refund order", error);
+    res.status(500).json({ error: "Could not update the order." });
   }
 };
 
@@ -104,6 +134,8 @@ const getMyNotifications = async (_req: Request, res: Response) => {
 };
 
 export default {
+  getAdminOrders,
+  patchOrderStatus,
   getMyOrders,
   getMyNotifications,
   getMySales,

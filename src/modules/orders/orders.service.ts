@@ -1,4 +1,5 @@
 import { ObjectId } from "mongodb";
+import { paymentsCollection } from "../payments/payments.model.ts";
 import { reviewsCollection } from "../reviews/reviews.model.ts";
 import {
   notificationsCollection,
@@ -38,6 +39,37 @@ export const loadSellerSales = async (
     .find({ sellerId: new ObjectId(sellerId) })
     .sort({ createdAt: -1 })
     .toArray();
+};
+
+// Admin: every order from every buyer and seller (newest first).
+export const loadAllOrders = async (): Promise<OrderDocument[]> =>
+  ordersCollection.find().sort({ createdAt: -1 }).toArray();
+
+// Admin marks a paid order as refunded. Only saved statuses change; no money is sent.
+export const markOrderRefunded = async (
+  orderId: string
+): Promise<OrderDocument | null> => {
+  if (!ObjectId.isValid(orderId)) return null;
+
+  const paidOrder = { _id: new ObjectId(orderId), paymentStatus: "paid" as const };
+  if (!(await ordersCollection.findOne(paidOrder))) return null;
+
+  // Payment first: if this step fails, the order is still "paid" and can be retried.
+  await paymentsCollection.updateMany(
+    { orderId: paidOrder._id, status: "paid" },
+    { $set: { status: "refunded" } }
+  );
+  return ordersCollection.findOneAndUpdate(
+    paidOrder,
+    {
+      $set: {
+        orderStatus: "refunded",
+        paymentStatus: "refunded",
+        updatedAt: new Date(),
+      },
+    },
+    { returnDocument: "after" }
+  );
 };
 
 // Load only the logged-in user's latest notifications (newest first).
