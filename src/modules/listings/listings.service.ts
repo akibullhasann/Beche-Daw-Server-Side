@@ -6,7 +6,7 @@ import {
 } from "./listings.model.ts";
 
 export const loadListings = async (): Promise<ListingDocument[]> => {
-  const cursor = listingsCollection.find();
+  const cursor = listingsCollection.find({ status: { $in: ["approved", "active"] } });
   return cursor.toArray();
 };
 
