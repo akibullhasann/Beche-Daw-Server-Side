@@ -11,5 +11,10 @@ export interface CategoryDocument {
   createdAt: Date;
 }
 
+/** Fields an admin can set. */
+export type CategoryInput = Partial<
+  Pick<CategoryDocument, "name" | "description" | "image" | "isActive">
+>;
+
 export const categoriesCollection =
   db.collection<CategoryDocument>("categories");

@@ -1,2 +1,63 @@
-// categories - Business rules and use cases. Keep authorization and state checks here. NOTE: docs/08 planned a separate repository.ts for MongoDB access; it is not present in this 4-file layout.
-export {};
+import { ObjectId } from "mongodb";
+import { listingsCollection } from "../listings/listings.model.ts";
+import {
+  categoriesCollection,
+  type CategoryDocument,
+  type CategoryInput,
+} from "./categories.model.ts";
+
+// Admin: every category with how many listings use it (newest first).
+export const loadAdminCategories = async () =>
+  categoriesCollection
+    .aggregate([
+      { $sort: { createdAt: -1 } },
+      {
+        $lookup: {
+          from: "listings",
+          localField: "_id",
+          foreignField: "categoryId",
+          pipeline: [{ $project: { _id: 1 } }],
+          as: "listings",
+        },
+      },
+      { $set: { listingCount: { $size: "$listings" } } },
+      { $unset: "listings" },
+    ])
+    .toArray();
+
+// True when another category has this name. Strength 2 ignores capital letters.
+const nameTaken = async (name: string, exceptId?: ObjectId) =>
+  (await categoriesCollection.findOne(
+    { name, ...(exceptId && { _id: { $ne: exceptId } }) },
+    { collation: { locale: "en", strength: 2 } }
+  )) !== null;
+
+export const createCategory = async (input: CategoryInput & { name: string }) => {
+  if (await nameTaken(input.name)) return "duplicate";
+
+  const doc = { isActive: true, ...input, createdAt: new Date() };
+  const result = await categoriesCollection.insertOne(doc as CategoryDocument);
+  return { ...doc, _id: result.insertedId };
+};
+
+export const updateCategory = async (id: string, input: CategoryInput) => {
+  if (!ObjectId.isValid(id)) return null;
+  const _id = new ObjectId(id);
+  if (input.name && (await nameTaken(input.name, _id))) return "duplicate";
+
+  return categoriesCollection.findOneAndUpdate(
+    { _id },
+    { $set: input },
+    { returnDocument: "after" }
+  );
+};
+
+// A category that any listing uses cannot be deleted.
+export const deleteCategory = async (id: string) => {
+  if (!ObjectId.isValid(id)) return "not-found";
+  const _id = new ObjectId(id);
+  if (await listingsCollection.findOne({ categoryId: _id })) return "in-use";
+
+  const result = await categoriesCollection.deleteOne({ _id });
+  return result.deletedCount ? "deleted" : "not-found";
+};

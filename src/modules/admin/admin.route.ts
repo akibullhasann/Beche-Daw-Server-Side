@@ -1,5 +1,6 @@
 import express, { Router } from 'express';
 import { requireAdmin } from '../../middlewares/require-admin.ts';
+import categoriesController from '../categories/categories.controller.ts';
 import listingsController from '../listings/listings.controller.ts';
 import { changeUserRole, getAllUsers } from './admin.controller.ts';
 
@@ -14,3 +15,8 @@ adminRouter.patch('/users/:id', changeUserRole);
 adminRouter.get('/listings', listingsController.getAdminListings);
 adminRouter.patch('/listings/:id/status', listingsController.patchListingStatus);
 adminRouter.patch('/listings/:id/feature', listingsController.patchListingFeatured);
+
+adminRouter.get('/categories', categoriesController.getAdminCategories);
+adminRouter.post('/categories', categoriesController.postCategory);
+adminRouter.patch('/categories/:id', categoriesController.patchCategory);
+adminRouter.delete('/categories/:id', categoriesController.removeCategory);
