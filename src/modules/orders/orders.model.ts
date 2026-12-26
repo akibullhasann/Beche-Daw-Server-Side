@@ -11,6 +11,16 @@ export type OrderStatus =
 
 export type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
 
+/** Where to send the item. The buyer types it on the Stripe page. */
+export interface ShippingAddress {
+  fullName: string;
+  line1: string;
+  line2: string;
+  city: string;
+  postalCode: string;
+  country: string;
+}
+
 /** Shape stored in the MongoDB `orders` collection. */
 export interface OrderDocument {
   _id: ObjectId;
@@ -20,6 +30,7 @@ export interface OrderDocument {
   listingTitle: string;
   buyerName?: string;
   buyerLocation?: string;
+  shippingAddress?: ShippingAddress;
   sellerName?: string;
   sellerLocation?: string;
   amount: number;
