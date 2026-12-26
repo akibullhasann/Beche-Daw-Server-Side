@@ -36,3 +36,5 @@ tmp/
 temp/
 *.tmp
 *.swp
+
+.vercel
