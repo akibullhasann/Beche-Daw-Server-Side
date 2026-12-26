@@ -3,6 +3,7 @@ import type { CategoryInput } from "./categories.model.ts";
 import {
   createCategory,
   deleteCategory,
+  loadActiveCategories,
   loadAdminCategories,
   updateCategory,
 } from "./categories.service.ts";
@@ -44,6 +45,15 @@ function readInput(body: Record<string, unknown> = {}): CategoryInput | string {
   }
   return input;
 }
+
+const getCategories = async (_req: Request, res: Response) => {
+  try {
+    res.json({ data: await loadActiveCategories() });
+  } catch (error) {
+    console.error("Could not load categories", error);
+    res.status(500).json({ error: "Could not load categories." });
+  }
+};
 
 const getAdminCategories = async (_req: Request, res: Response) => {
   try {
@@ -129,6 +139,7 @@ const removeCategory = async (req: Request, res: Response) => {
 
 export default {
   getAdminCategories,
+  getCategories,
   patchCategory,
   postCategory,
   removeCategory,

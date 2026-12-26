@@ -3,6 +3,7 @@ import { requireAdmin } from '../../middlewares/require-admin.ts';
 import categoriesController from '../categories/categories.controller.ts';
 import listingsController from '../listings/listings.controller.ts';
 import ordersController from '../orders/orders.controller.ts';
+import reviewsController from '../reviews/reviews.controller.ts';
 import { changeUserRole, getAllUsers } from './admin.controller.ts';
 
 export const adminRouter = Router();
@@ -24,3 +25,6 @@ adminRouter.delete('/categories/:id', categoriesController.removeCategory);
 
 adminRouter.get('/orders', ordersController.getAdminOrders);
 adminRouter.patch('/orders/:id/status', ordersController.patchOrderStatus);
+
+adminRouter.get('/reviews', reviewsController.getAdminReviews);
+adminRouter.delete('/reviews/:id', reviewsController.removeReview);

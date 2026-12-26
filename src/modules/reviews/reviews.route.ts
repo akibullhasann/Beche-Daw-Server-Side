@@ -4,6 +4,7 @@ import reviewsController from "./reviews.controller.ts";
 
 export const reviewsRouter = express.Router();
 
+reviewsRouter.get("/testimonials", reviewsController.getTestimonials);
 reviewsRouter.get("/my", requireAuth, reviewsController.getMyReviews);
 reviewsRouter.post(
   "/",

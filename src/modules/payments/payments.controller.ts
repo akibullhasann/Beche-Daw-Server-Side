@@ -13,7 +13,8 @@ const postCheckout = async (req: Request, res: Response) => {
     try {
         const result = await paymentsService.startCheckout(
             res.locals.user.id,
-            String(req.body?.listingId)
+            String(req.body?.listingId),
+            req.body?.integrationIdentifier
         );
         if (!result.ok) {
             res.status(result.status).json({ error: result.error });

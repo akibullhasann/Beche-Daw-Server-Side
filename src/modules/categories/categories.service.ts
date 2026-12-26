@@ -25,6 +25,29 @@ export const loadAdminCategories = async () =>
     ])
     .toArray();
 
+// Public: active categories with how many live listings they have (most first).
+export const loadActiveCategories = async () =>
+  categoriesCollection
+    .aggregate([
+      { $match: { isActive: true } },
+      {
+        $lookup: {
+          from: "listings",
+          localField: "_id",
+          foreignField: "categoryId",
+          pipeline: [
+            { $match: { status: { $in: ["approved", "active"] } } },
+            { $project: { _id: 1 } },
+          ],
+          as: "listings",
+        },
+      },
+      { $set: { listingCount: { $size: "$listings" } } },
+      { $unset: "listings" },
+      { $sort: { listingCount: -1, name: 1 } },
+    ])
+    .toArray();
+
 // True when another category has this name. Strength 2 ignores capital letters.
 const nameTaken = async (name: string, exceptId?: ObjectId) =>
   (await categoriesCollection.findOne(

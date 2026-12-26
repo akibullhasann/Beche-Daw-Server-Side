@@ -21,7 +21,11 @@ type CheckoutResult =
     | { ok: false; status: 400 | 403 | 404; error: string };
 
 // Buy Now: opens a Stripe payment page and saves a pending order for it.
-const startCheckout = async (buyerId: string, listingId: string): Promise<CheckoutResult> => {
+const startCheckout = async (
+    buyerId: string,
+    listingId: string,
+    integrationIdentifier?: string
+): Promise<CheckoutResult> => {
     if (!ObjectId.isValid(listingId)) {
         return { ok: false, status: 400, error: "Invalid listing id." };
     }
@@ -60,8 +64,9 @@ const startCheckout = async (buyerId: string, listingId: string): Promise<Checko
         ],
         shipping_address_collection: { allowed_countries: ["GB", "BD"] },
         expires_at: Math.floor(Date.now() / 1000) + 31 * 60, // Stripe's minimum is 30 minutes
-        success_url: `${clientUrl}/dashboard/user/orders`,
-        cancel_url: `${clientUrl}/listings`,
+        success_url: `${clientUrl}/payment/success`,
+        cancel_url: `${clientUrl}/payment/fail`,
+        integration_identifier: integrationIdentifier, // name of this checkout in Stripe
     });
 
     // 2) Save the order and its payment as pending until Stripe confirms.

@@ -11,6 +11,7 @@ export interface ReviewDocument {
   rating: number;
   comment: string;
   createdAt: Date;
+  isRemoved?: boolean; // true when an admin removed it
 }
 
 export const reviewsCollection = db.collection<ReviewDocument>("reviews");

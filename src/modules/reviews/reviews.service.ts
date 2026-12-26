@@ -4,16 +4,65 @@ import { reviewsCollection, type ReviewDocument } from "./reviews.model.ts";
 
 const MAX_COMMENT_LENGTH = 1000;
 
-// Load only the reviews the logged-in user wrote (newest first).
+// Load only the reviews the logged-in user wrote (newest first), without removed ones.
 export const loadMyReviews = async (
   reviewerId: string
 ): Promise<ReviewDocument[]> => {
   if (!ObjectId.isValid(reviewerId)) return [];
 
   return reviewsCollection
-    .find({ reviewerId: new ObjectId(reviewerId) })
+    .find({ reviewerId: new ObjectId(reviewerId), isRemoved: { $ne: true } })
     .sort({ createdAt: -1 })
     .toArray();
+};
+
+// Public: the 3 newest good reviews with a comment, for the home page.
+// Only the reviewer's first name is sent, no other user data.
+export const loadTestimonials = async () =>
+  reviewsCollection
+    .aggregate([
+      {
+        $match: {
+          rating: { $gte: 4 },
+          comment: { $ne: "" },
+          isRemoved: { $ne: true },
+        },
+      },
+      { $sort: { createdAt: -1 } },
+      { $limit: 3 },
+      {
+        $lookup: {
+          from: "users",
+          localField: "reviewerId",
+          foreignField: "_id",
+          as: "reviewer",
+        },
+      },
+      {
+        $project: {
+          rating: 1,
+          comment: 1,
+          reviewerName: {
+            $first: { $split: [{ $first: "$reviewer.name" }, " "] },
+          },
+        },
+      },
+    ])
+    .toArray();
+
+// Admin: every review from every buyer (newest first).
+export const loadAllReviews = async (): Promise<ReviewDocument[]> =>
+  reviewsCollection.find().sort({ createdAt: -1 }).toArray();
+
+// Admin hides a bad review. The record stays, so the buyer can't review that order again.
+export const hideReview = async (reviewId: string): Promise<boolean> => {
+  if (!ObjectId.isValid(reviewId)) return false;
+
+  const result = await reviewsCollection.updateOne(
+    { _id: new ObjectId(reviewId) },
+    { $set: { isRemoved: true } }
+  );
+  return result.matchedCount === 1;
 };
 
 export type CreateReviewResult =
