@@ -8,12 +8,12 @@ const getAllPayments = async (req: Request, res: Response) => {
     res.send({ data: payments });
 }
 
-// Buy Now: sends back the link to the Stripe payment page.
+// Buy Now sends one listing id, the cart sends many. Sends back the link to the Stripe page.
 const postCheckout = async (req: Request, res: Response) => {
     try {
         const result = await paymentsService.startCheckout(
             res.locals.user.id,
-            String(req.body?.listingId),
+            [req.body?.listingIds ?? req.body?.listingId].flat().map(String),
             req.body?.integrationIdentifier
         );
         if (!result.ok) {

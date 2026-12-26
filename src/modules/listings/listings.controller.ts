@@ -1,17 +1,93 @@
 import type { Request, Response } from "express";
+import { ObjectId } from "mongodb";
+import type {
+  ListingCondition,
+  ListingSort,
+  ListListingsQuery,
+} from "./listings.model.ts";
 import {
   createListing,
   loadAdminListings,
   loadListingById,
   loadListings,
   loadSellerListings,
+  searchListings,
   setListingFeatured,
   setListingStatus,
 } from "./listings.service.ts";
 
-const getListings = async (_req: Request, res: Response) => {
-  const listings = await loadListings();
-  res.send({ data: listings });
+const CONDITIONS: ListingCondition[] = ["new", "like-new", "used", "refurbished"];
+const SORT_OPTIONS: ListingSort[] = ["newest", "price_asc", "price_desc", "popular"];
+const MAX_TEXT = 100;
+const MAX_LIMIT = 50;
+
+// Values in the address are text. Empty ones count as not given.
+const toText = (value: unknown) =>
+  (typeof value === "string" && value.trim()) || undefined;
+const toNumber = (value: unknown) => {
+  const text = toText(value);
+  return text === undefined ? undefined : Number(text);
+};
+
+const isPrice = (value = 0) => Number.isFinite(value) && value >= 0;
+const isCount = (value = 1) => Number.isInteger(value) && value >= 1;
+
+// Returns the message to show when a value is not allowed.
+const findQueryError = (query: ListListingsQuery) => {
+  const { search = "", location = "", category, condition, sort } = query;
+  const { minPrice, maxPrice, page, limit = 1 } = query;
+
+  if (search.length > MAX_TEXT || location.length > MAX_TEXT) {
+    return `Search and location can have up to ${MAX_TEXT} characters.`;
+  }
+  if (category && !ObjectId.isValid(category)) return "Category is not valid.";
+  if (condition && !CONDITIONS.includes(condition)) {
+    return "Condition is not valid.";
+  }
+  if (sort && !SORT_OPTIONS.includes(sort)) return "Sort is not valid.";
+  if (!isPrice(minPrice) || !isPrice(maxPrice)) {
+    return "Prices must be 0 or more.";
+  }
+  if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
+    return "Minimum price cannot be more than maximum price.";
+  }
+  if (!isCount(page) || !isCount(limit) || limit > MAX_LIMIT) {
+    return "Page or limit is not valid.";
+  }
+  return null;
+};
+
+const getListings = async (req: Request, res: Response) => {
+  // No search values: home, cart and checkout need every live listing.
+  if (Object.keys(req.query).length === 0) {
+    res.send({ data: await loadListings() });
+    return;
+  }
+
+  const query: ListListingsQuery = {
+    search: toText(req.query.search),
+    category: toText(req.query.category),
+    minPrice: toNumber(req.query.minPrice),
+    maxPrice: toNumber(req.query.maxPrice),
+    condition: toText(req.query.condition) as ListingCondition | undefined,
+    location: toText(req.query.location),
+    sort: toText(req.query.sort) as ListingSort | undefined,
+    page: toNumber(req.query.page),
+    limit: toNumber(req.query.limit),
+  };
+  const queryError = findQueryError(query);
+  if (queryError) {
+    res.status(400).json({ error: queryError });
+    return;
+  }
+
+  try {
+    const { listings, meta } = await searchListings(query);
+    res.json({ data: listings, meta });
+  } catch (error) {
+    console.error("Could not search listings", error);
+    res.status(500).json({ error: "Could not load listings." });
+  }
 };
 
 const getListing = async (req: Request, res: Response) => {

@@ -1,15 +1,65 @@
-import { ObjectId } from "mongodb";
+import { ObjectId, type Filter, type Sort } from "mongodb";
 import { categoriesCollection } from "../categories/categories.model.ts";
 import { usersCollection } from "../users/users.model.ts";
 import {
   listingsCollection,
   type CreateListingInput,
   type ListingDocument,
+  type ListingSort,
+  type ListListingsQuery,
 } from "./listings.model.ts";
 
 export const loadListings = async (): Promise<ListingDocument[]> => {
   const cursor = listingsCollection.find({ status: { $in: ["approved", "active"] } });
   return cursor.toArray();
+};
+
+// _id keeps the order fixed when two listings have the same price, date or views.
+const SORTS: Record<ListingSort, Sort> = {
+  newest: { createdAt: -1, _id: -1 },
+  price_asc: { price: 1, _id: -1 },
+  price_desc: { price: -1, _id: -1 },
+  popular: { views: -1, _id: -1 },
+};
+
+// Matches the words in any letter case. Symbols like "+" are read as plain text.
+const contains = (text: string) => ({
+  $regex: text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  $options: "i",
+});
+
+// Public: search, filter, sort and pages, all done by MongoDB.
+export const searchListings = async (query: ListListingsQuery) => {
+  const { search, category, condition, location } = query;
+  const { minPrice = 0, maxPrice = Infinity } = query;
+  const { sort = "newest", limit = 12 } = query;
+
+  const filter: Filter<ListingDocument> = {
+    status: { $in: ["approved", "active"] },
+    price: { $gte: minPrice, $lte: maxPrice },
+  };
+  if (search) {
+    filter.$or = [
+      { title: contains(search) },
+      { description: contains(search) },
+    ];
+  }
+  if (category) filter.categoryId = new ObjectId(category);
+  if (condition) filter.condition = condition;
+  if (location) filter.location = contains(location);
+
+  const total = await listingsCollection.countDocuments(filter);
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const page = Math.min(query.page ?? 1, totalPages); // never past the last page
+
+  const listings = await listingsCollection
+    .find(filter)
+    .sort(SORTS[sort])
+    .skip((page - 1) * limit)
+    .limit(limit)
+    .toArray();
+
+  return { listings, meta: { page, limit, total, totalPages } };
 };
 
 // Public: one live listing for the details page. Every call adds 1 view.
