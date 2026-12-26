@@ -5,7 +5,12 @@ import {
   type AssignableRole,
   type SellerStatus,
 } from './admin.model.ts';
-import { listUsers, updateSellerStatus, updateUserRole } from './admin.service.ts';
+import {
+  listUsers,
+  loadUserDetails,
+  updateSellerStatus,
+  updateUserRole,
+} from './admin.service.ts';
 
 export const getAllUsers = async (_req: Request, res: Response) => {
   try {
@@ -13,6 +18,20 @@ export const getAllUsers = async (_req: Request, res: Response) => {
   } catch (error) {
     console.error('Could not list users', error);
     res.status(500).json({ error: 'Could not load users. Please try again.' });
+  }
+};
+
+export const getUserDetails = async (req: Request, res: Response) => {
+  try {
+    const details = await loadUserDetails(String(req.params.id));
+    if (!details) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+    res.json({ data: details });
+  } catch (error) {
+    console.error('Could not load user details', error);
+    res.status(500).json({ error: 'Could not load the details. Please try again.' });
   }
 };
 

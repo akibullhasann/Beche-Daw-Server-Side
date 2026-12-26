@@ -1,12 +1,15 @@
 import type { Request, Response } from "express";
 import { ObjectId } from "mongodb";
+import { isActiveCategory } from "../categories/categories.service.ts";
 import type {
+  CreateListingInput,
   ListingCondition,
   ListingSort,
   ListListingsQuery,
 } from "./listings.model.ts";
 import {
   createListing,
+  deleteListing,
   loadAdminListings,
   loadListingById,
   loadListings,
@@ -14,6 +17,7 @@ import {
   searchListings,
   setListingFeatured,
   setListingStatus,
+  updateListing,
 } from "./listings.service.ts";
 
 const CONDITIONS: ListingCondition[] = ["new", "like-new", "used", "refurbished"];
@@ -57,6 +61,40 @@ const findQueryError = (query: ListListingsQuery) => {
   return null;
 };
 
+const isText = (value: unknown, max: number) =>
+  typeof value === "string" && value.trim() !== "" && value.length <= max;
+
+// Checks the create and edit form. Returns the message to show when a field is wrong.
+const findListingError = async (input: Partial<CreateListingInput> = {}) => {
+  const { title, description, location, price, condition, images } = input;
+
+  if (!isText(title, 80)) return "Title must be 1 to 80 characters.";
+  if (!isText(description, 1200)) {
+    return "Description must be 1 to 1200 characters.";
+  }
+  if (!isText(location, 100)) return "Location must be 1 to 100 characters.";
+  if (typeof price !== "number" || !Number.isFinite(price) || price <= 0) {
+    return "Price must be more than 0.";
+  }
+  if (!condition || !CONDITIONS.includes(condition)) {
+    return "Condition is not valid.";
+  }
+  if (
+    !Array.isArray(images) ||
+    images.length < 1 ||
+    images.length > 5 ||
+    !images.every(
+      (image) => typeof image === "string" && image.startsWith("https://")
+    )
+  ) {
+    return "Add 1 to 5 photos.";
+  }
+  if (!(await isActiveCategory(String(input.categoryId)))) {
+    return "Choose a category from the list.";
+  }
+  return null;
+};
+
 const getListings = async (req: Request, res: Response) => {
   // No search values: home, cart and checkout need every live listing.
   if (Object.keys(req.query).length === 0) {
@@ -71,6 +109,7 @@ const getListings = async (req: Request, res: Response) => {
     maxPrice: toNumber(req.query.maxPrice),
     condition: toText(req.query.condition) as ListingCondition | undefined,
     location: toText(req.query.location),
+    isFeatured: req.query.isFeatured === "true",
     sort: toText(req.query.sort) as ListingSort | undefined,
     page: toNumber(req.query.page),
     limit: toNumber(req.query.limit),
@@ -128,12 +167,65 @@ const postListing = async (req: Request, res: Response) => {
       return;
     }
 
+    const listingError = await findListingError(req.body);
+    if (listingError) {
+      res.status(400).json({ error: listingError });
+      return;
+    }
+
     // sellerId comes from verified auth middleware, never from req.body.
     const saved = await createListing({ ...req.body, sellerId });
     res.status(201).json({ data: saved });
   } catch (error) {
     console.error("Could not create listing", error);
     res.status(500).json({ error: "Could not create listing." });
+  }
+};
+
+const LOCKED_ERROR =
+  "This listing is sold or a buyer is paying for it now, so it cannot be changed.";
+
+const patchListing = async (req: Request, res: Response) => {
+  try {
+    const listingError = await findListingError(req.body);
+    if (listingError) {
+      res.status(400).json({ error: listingError });
+      return;
+    }
+
+    const sellerId = String(res.locals.seller.id);
+    const updated = await updateListing(String(req.params.id), sellerId, req.body);
+    if (updated === "not-found") {
+      res.status(404).json({ error: "Listing not found." });
+      return;
+    }
+    if (updated === "locked") {
+      res.status(409).json({ error: LOCKED_ERROR });
+      return;
+    }
+    res.json({ data: updated });
+  } catch (error) {
+    console.error("Could not update listing", error);
+    res.status(500).json({ error: "Could not save the listing." });
+  }
+};
+
+const removeListing = async (req: Request, res: Response) => {
+  try {
+    const sellerId = String(res.locals.seller.id);
+    const deleted = await deleteListing(String(req.params.id), sellerId);
+    if (deleted === "not-found") {
+      res.status(404).json({ error: "Listing not found." });
+      return;
+    }
+    if (deleted === "locked") {
+      res.status(409).json({ error: LOCKED_ERROR });
+      return;
+    }
+    res.json({ data: { deleted: true } });
+  } catch (error) {
+    console.error("Could not delete listing", error);
+    res.status(500).json({ error: "Could not delete the listing." });
   }
 };
 
@@ -191,7 +283,9 @@ export default {
   getListing,
   getListings,
   getMyListings,
+  patchListing,
   patchListingFeatured,
   patchListingStatus,
   postListing,
+  removeListing,
 };

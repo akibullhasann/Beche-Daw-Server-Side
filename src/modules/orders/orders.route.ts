@@ -1,5 +1,5 @@
 import express from "express";
-import { requireApprovedSeller } from "../../middlewares/require-approved-seller.ts";
+import { requireSellerWithOrders } from "../../middlewares/require-approved-seller.ts";
 import { requireAuth } from "../../middlewares/require-auth.ts";
 import ordersController from "./orders.controller.ts";
 
@@ -11,11 +11,18 @@ ordersRouter.get(
   requireAuth,
   ordersController.getMyNotifications
 );
-ordersRouter.get("/sales", requireApprovedSeller, ordersController.getMySales);
+ordersRouter.get("/sales", requireSellerWithOrders, ordersController.getMySales);
 ordersRouter.patch(
   "/:id/ship",
-  requireApprovedSeller,
+  requireSellerWithOrders,
   ordersController.shipOrder
+);
+ordersRouter.get("/:id", requireAuth, ordersController.getMyOrder);
+ordersRouter.patch(
+  "/:id/refund",
+  requireAuth,
+  express.json(),
+  ordersController.askForRefund
 );
 ordersRouter.patch(
   "/:id/deliver",

@@ -15,6 +15,8 @@ function toProfileDto(user: UserDocument): ProfileDto {
     role: user.role ?? "user",
     sellerStatus: user.sellerStatus ?? null,
     profileImage: user.profileImage ?? null,
+    businessName: user.businessName ?? "",
+    businessDescription: user.businessDescription ?? "",
   };
 }
 
@@ -31,6 +33,8 @@ export const loadProfile = async (userId: string): Promise<ProfileDto | null> =>
         role: 1,
         sellerStatus: 1,
         profileImage: 1,
+        businessName: 1,
+        businessDescription: 1,
       },
     }
   );
@@ -39,9 +43,9 @@ export const loadProfile = async (userId: string): Promise<ProfileDto | null> =>
 
 export type UpdateProfileResult =
   | { ok: true; profile: ProfileDto }
-  | { ok: false; status: 400 | 404; error: string };
+  | { ok: false; status: 400 | 403 | 404; error: string };
 
-// Only name, phone, address and photo are editable here — never role, sellerStatus, email, etc.
+// Only name, phone, address, photo and (for sellers) business info are editable here — never role, sellerStatus, email, etc.
 export const updateProfile = async (
   userId: string,
   input: {
@@ -49,13 +53,25 @@ export const updateProfile = async (
     phone?: unknown;
     address?: unknown;
     profileImage?: unknown;
+    businessName?: unknown;
+    businessDescription?: unknown;
   }
 ): Promise<UpdateProfileResult> => {
   if (!ObjectId.isValid(userId)) {
     return { ok: false, status: 400, error: "Invalid user id." };
   }
 
-  const set: Partial<Pick<UserDocument, "name" | "phone" | "address" | "profileImage">> = {};
+  const set: Partial<
+    Pick<
+      UserDocument,
+      | "name"
+      | "phone"
+      | "address"
+      | "profileImage"
+      | "businessName"
+      | "businessDescription"
+    >
+  > = {};
 
   if (input.name !== undefined) {
     if (typeof input.name !== "string") {
@@ -143,6 +159,46 @@ export const updateProfile = async (
     }
   }
 
+  const { businessName, businessDescription } = input;
+  if (businessName !== undefined || businessDescription !== undefined) {
+    const seller = await usersCollection.findOne({
+      _id: new ObjectId(userId),
+      role: "seller",
+    });
+    if (!seller) {
+      return {
+        ok: false,
+        status: 403,
+        error: "Only sellers can have business information.",
+      };
+    }
+  }
+
+  if (businessName !== undefined) {
+    if (typeof businessName !== "string" || businessName.trim().length > 100) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Business name must be 100 characters or fewer.",
+      };
+    }
+    set.businessName = businessName.trim();
+  }
+
+  if (businessDescription !== undefined) {
+    if (
+      typeof businessDescription !== "string" ||
+      businessDescription.trim().length > 1000
+    ) {
+      return {
+        ok: false,
+        status: 400,
+        error: "Business description must be 1000 characters or fewer.",
+      };
+    }
+    set.businessDescription = businessDescription.trim();
+  }
+
   if (Object.keys(set).length === 0) {
     return {
       ok: false,
@@ -164,6 +220,8 @@ export const updateProfile = async (
         role: 1,
         sellerStatus: 1,
         profileImage: 1,
+        businessName: 1,
+        businessDescription: 1,
       },
     }
   );

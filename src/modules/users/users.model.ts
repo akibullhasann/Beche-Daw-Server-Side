@@ -8,11 +8,14 @@ export interface UserDocument {
   phone?: string | null;
   address?: string | null;
   role?: "user" | "seller" | "admin";
-  sellerStatus?: "pending" | "approved" | "rejected" | null;
+  sellerStatus?: "pending" | "approved" | "rejected" | "suspended" | null;
+  sellerApprovedAt?: Date;
+  isBanned?: boolean;
   profileImage?: string | null;
   businessName?: string;
   businessDescription?: string;
   nidOrDocument?: string | null;
+  wishlist?: ObjectId[]; // ids of the saved listings
 }
 
 export interface ProfileDto {
@@ -24,6 +27,8 @@ export interface ProfileDto {
   role: string;
   sellerStatus: string | null;
   profileImage: string | null;
+  businessName: string;
+  businessDescription: string;
 }
 
 export const usersCollection = db.collection<UserDocument>("users");

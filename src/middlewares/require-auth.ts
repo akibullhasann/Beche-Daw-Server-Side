@@ -39,10 +39,14 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
     const user = await db.collection('users').findOne(
       { _id: new ObjectId(payload.sub) },
-      { projection: { _id: 1 } }
+      { projection: { isBanned: 1 } }
     );
     if (!user) {
       res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    if (user.isBanned) {
+      res.status(403).json({ error: 'Your account is banned.' });
       return;
     }
 

@@ -36,18 +36,27 @@ export interface OrderDocument {
   amount: number;
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
+  /** Set when the buyer asks for a refund. "declined" means an admin said no. */
+  refundStatus?: "requested" | "declined";
+  refundReason?: string;
   shippedAt?: Date;
   deliveredAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
 
-/** In-app notifications created when an order status changes. */
+/** In-app notifications shown on the dashboard. */
 export interface OrderNotificationDocument {
   _id: ObjectId;
   userId: ObjectId;
-  orderId: ObjectId;
-  type: "order_delivered";
+  orderId?: ObjectId; // only for order and payment notifications
+  type:
+    | "order_delivered"
+    | "new_order"
+    | "payment_success"
+    | "refund_update"
+    | "listing_reviewed"
+    | "seller_reviewed";
   title: string;
   message: string;
   createdAt: Date;

@@ -1,5 +1,8 @@
 import { ObjectId } from 'mongodb';
 import { db } from '../../config/db.ts';
+import { loadSellerListings } from '../listings/listings.service.ts';
+import { loadBuyerOrders, loadSellerSales } from '../orders/orders.service.ts';
+import { loadProfile } from '../users/users.service.ts';
 import {
   toSummary,
   USER_PROJECTION,
@@ -18,6 +21,19 @@ export async function listUsers(): Promise<AdminUserSummary[]> {
     .toArray();
 
   return docs.map(toSummary);
+}
+
+// One account with the orders it placed, its listings and its sales.
+export async function loadUserDetails(id: string) {
+  const profile = await loadProfile(id);
+  if (!profile) return null;
+
+  const [orders, listings, sales] = await Promise.all([
+    loadBuyerOrders(id),
+    loadSellerListings(id),
+    loadSellerSales(id),
+  ]);
+  return { profile, orders, listings, sales };
 }
 
 export async function updateUserRole(
@@ -51,7 +67,13 @@ export async function updateSellerStatus(
   // Only seller accounts can be approved/rejected.
   const updated = await db.collection<UserDoc>('users').findOneAndUpdate(
     { _id: new ObjectId(id), role: 'seller' },
-    { $set: { sellerStatus, updatedAt: new Date() } },
+    {
+      $set: {
+        sellerStatus,
+        updatedAt: new Date(),
+        ...(sellerStatus === 'approved' && { sellerApprovedAt: new Date() }),
+      },
+    },
     { returnDocument: 'after', projection: USER_PROJECTION }
   );
 

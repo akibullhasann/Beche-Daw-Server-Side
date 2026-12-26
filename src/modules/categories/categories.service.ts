@@ -1,5 +1,6 @@
 import { ObjectId } from "mongodb";
 import { listingsCollection } from "../listings/listings.model.ts";
+import { liveFilter } from "../listings/listings.service.ts";
 import {
   categoriesCollection,
   type CategoryDocument,
@@ -36,7 +37,7 @@ export const loadActiveCategories = async () =>
           localField: "_id",
           foreignField: "categoryId",
           pipeline: [
-            { $match: { status: { $in: ["approved", "active"] } } },
+            { $match: await liveFilter() },
             { $project: { _id: 1 } },
           ],
           as: "listings",
@@ -47,6 +48,14 @@ export const loadActiveCategories = async () =>
       { $sort: { listingCount: -1, name: 1 } },
     ])
     .toArray();
+
+// True when sellers can list items in this category.
+export const isActiveCategory = async (id: string) =>
+  ObjectId.isValid(id) &&
+  (await categoriesCollection.findOne({
+    _id: new ObjectId(id),
+    isActive: true,
+  })) !== null;
 
 // True when another category has this name. Strength 2 ignores capital letters.
 const nameTaken = async (name: string, exceptId?: ObjectId) =>

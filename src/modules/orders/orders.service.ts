@@ -1,6 +1,8 @@
 import { ObjectId } from "mongodb";
+import { listingsCollection } from "../listings/listings.model.ts";
 import { paymentsCollection } from "../payments/payments.model.ts";
 import { reviewsCollection } from "../reviews/reviews.model.ts";
+import { usersCollection } from "../users/users.model.ts";
 import {
   notificationsCollection,
   ordersCollection,
@@ -45,31 +47,124 @@ export const loadSellerSales = async (
 export const loadAllOrders = async (): Promise<OrderDocument[]> =>
   ordersCollection.find().sort({ createdAt: -1 }).toArray();
 
-// Admin marks a paid order as refunded. Only saved statuses change; no money is sent.
-export const markOrderRefunded = async (
-  orderId: string
-): Promise<OrderDocument | null> => {
+// One order of this buyer, with everything the order details page shows.
+export const loadBuyerOrder = async (buyerId: string, orderId: string) => {
   if (!ObjectId.isValid(orderId)) return null;
 
-  const paidOrder = { _id: new ObjectId(orderId), paymentStatus: "paid" as const };
-  if (!(await ordersCollection.findOne(paidOrder))) return null;
+  const order = await ordersCollection.findOne({
+    _id: new ObjectId(orderId),
+    buyerId: new ObjectId(buyerId),
+  });
+  if (!order) return null;
 
-  // Payment first: if this step fails, the order is still "paid" and can be retried.
-  await paymentsCollection.updateMany(
-    { orderId: paidOrder._id, status: "paid" },
-    { $set: { status: "refunded" } }
-  );
-  return ordersCollection.findOneAndUpdate(
-    paidOrder,
+  const [listing, seller, payment, review] = await Promise.all([
+    listingsCollection.findOne(
+      { _id: order.listingId },
+      { projection: { _id: 0, images: 1, description: 1, condition: 1 } }
+    ),
+    // Only public seller fields, never email, phone or address.
+    usersCollection.findOne(
+      { _id: order.sellerId },
+      { projection: { _id: 0, profileImage: 1, businessName: 1 } }
+    ),
+    paymentsCollection.findOne(
+      { orderId: order._id },
+      { projection: { _id: 0, transactionId: 1, method: 1 } }
+    ),
+    reviewsCollection.findOne({ orderId: order._id }),
+  ]);
+  return { ...order, listing, seller, payment, reviewed: review !== null };
+};
+
+export type RefundResult =
+  | { ok: true; order: OrderDocument }
+  | { ok: false; status: 400 | 404 | 409 | 422 | 502; error: string };
+
+const MAX_REASON_LENGTH = 300;
+
+// Buyer asks for the money back, once per paid order. An admin decides.
+export const requestRefund = async (
+  buyerId: string,
+  orderId: string,
+  reason: unknown
+): Promise<RefundResult> => {
+  if (!ObjectId.isValid(orderId)) {
+    return { ok: false, status: 400, error: "Invalid order id." };
+  }
+  const text = typeof reason === "string" ? reason.trim() : "";
+  if (!text || text.length > MAX_REASON_LENGTH) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Write a reason of ${MAX_REASON_LENGTH} characters or fewer.`,
+    };
+  }
+
+  const order = await ordersCollection.findOneAndUpdate(
+    {
+      _id: new ObjectId(orderId),
+      buyerId: new ObjectId(buyerId),
+      paymentStatus: "paid",
+      refundStatus: { $exists: false },
+    },
     {
       $set: {
-        orderStatus: "refunded",
-        paymentStatus: "refunded",
+        refundStatus: "requested",
+        refundReason: text,
         updatedAt: new Date(),
       },
     },
     { returnDocument: "after" }
   );
+  if (!order) {
+    return {
+      ok: false,
+      status: 422,
+      error: "You can ask for a refund once, and only for a paid order.",
+    };
+  }
+
+  await createNotification({
+    userId: order.sellerId,
+    orderId: order._id,
+    type: "refund_update",
+    title: "Refund requested",
+    message: `The buyer asked for a refund for ${order.listingTitle}. Do not ship it until an admin decides.`,
+  });
+  return { ok: true, order };
+};
+
+// Admin says no to a refund request. The order goes on as before.
+export const declineRefund = async (orderId: string): Promise<RefundResult> => {
+  const order = ObjectId.isValid(orderId)
+    ? await ordersCollection.findOneAndUpdate(
+        {
+          _id: new ObjectId(orderId),
+          paymentStatus: "paid",
+          refundStatus: "requested",
+        },
+        { $set: { refundStatus: "declined", updatedAt: new Date() } },
+        { returnDocument: "after" }
+      )
+    : null;
+  if (!order) {
+    return {
+      ok: false,
+      status: 404,
+      error: "No open refund request was found for this order.",
+    };
+  }
+
+  for (const userId of [order.buyerId, order.sellerId]) {
+    await createNotification({
+      userId,
+      orderId: order._id,
+      type: "refund_update",
+      title: "Refund declined",
+      message: `An admin declined the refund for ${order.listingTitle}.`,
+    });
+  }
+  return { ok: true, order };
 };
 
 // Load only the logged-in user's latest notifications (newest first).
@@ -83,6 +178,25 @@ export const loadNotifications = async (
     .sort({ createdAt: -1 })
     .limit(5)
     .toArray();
+};
+
+// Saves one notification. A problem here must not fail the action that caused it.
+export const createNotification = async (
+  notification: Pick<
+    OrderNotificationDocument,
+    "userId" | "orderId" | "type" | "title" | "message"
+  >
+) => {
+  try {
+    await notificationsCollection.insertOne({
+      _id: new ObjectId(),
+      ...notification,
+      createdAt: new Date(),
+      read: false,
+    });
+  } catch (error) {
+    console.error("Could not save notification", error);
+  }
 };
 
 export type ShipResult =
@@ -116,9 +230,22 @@ export const markOrderShipped = async (
     };
   }
 
+  if (order.refundStatus === "requested") {
+    return {
+      ok: false,
+      status: 422,
+      error: "The buyer asked for a refund. Wait until an admin decides.",
+    };
+  }
+
   const now = new Date();
   const updated = await ordersCollection.findOneAndUpdate(
-    { ...filter, paymentStatus: "paid", orderStatus: "confirmed" },
+    {
+      ...filter,
+      paymentStatus: "paid",
+      orderStatus: "confirmed",
+      refundStatus: { $ne: "requested" },
+    },
     { $set: { orderStatus: "shipped", shippedAt: now, updatedAt: now } },
     { returnDocument: "after" }
   );
@@ -138,18 +265,19 @@ export type DeliverResult =
   | { ok: true; order: OrderDocument }
   | { ok: false; status: 400 | 404 | 422; error: string };
 
-// Buyer confirms delivery of their own shipped order (Q26 resolved: buyer marks delivered).
+// The buyer or the seller of a shipped order marks it as delivered.
 export const markOrderDelivered = async (
-  buyerId: string,
+  userId: string,
   orderId: string
 ): Promise<DeliverResult> => {
-  if (!ObjectId.isValid(buyerId) || !ObjectId.isValid(orderId)) {
+  if (!ObjectId.isValid(userId) || !ObjectId.isValid(orderId)) {
     return { ok: false, status: 400, error: "Invalid order id." };
   }
 
+  const user = new ObjectId(userId);
   const filter = {
     _id: new ObjectId(orderId),
-    buyerId: new ObjectId(buyerId),
+    $or: [{ buyerId: user }, { sellerId: user }],
   };
 
   const existing = await ordersCollection.findOne(filter);
@@ -187,6 +315,7 @@ export const markOrderDelivered = async (
 
   // In-app notification records for both parties (no email/push provider configured).
   const orderRef = `#${String(updated._id).slice(-6).toUpperCase()}`;
+  const bySeller = updated.sellerId.equals(user);
   const notifications: OrderNotificationDocument[] = [
     {
       _id: new ObjectId(),
@@ -194,7 +323,9 @@ export const markOrderDelivered = async (
       orderId: updated._id,
       type: "order_delivered",
       title: "Order delivered",
-      message: `You confirmed delivery of ${orderRef}.`,
+      message: bySeller
+        ? `The seller marked ${orderRef} as delivered.`
+        : `You confirmed delivery of ${orderRef}.`,
       createdAt: now,
       read: false,
     },
@@ -203,8 +334,10 @@ export const markOrderDelivered = async (
       userId: updated.sellerId,
       orderId: updated._id,
       type: "order_delivered",
-      title: "Buyer confirmed delivery",
-      message: `The buyer confirmed delivery of ${orderRef}.`,
+      title: bySeller ? "Order delivered" : "Buyer confirmed delivery",
+      message: bySeller
+        ? `You marked ${orderRef} as delivered.`
+        : `The buyer confirmed delivery of ${orderRef}.`,
       createdAt: now,
       read: false,
     },

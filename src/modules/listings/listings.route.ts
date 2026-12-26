@@ -9,3 +9,5 @@ listingsRouter.get('/', listingsController.getListings);
 listingsRouter.get('/mine', requireApprovedSeller, listingsController.getMyListings);
 listingsRouter.get('/:id', listingsController.getListing);
 listingsRouter.post('/', requireApprovedSeller, listingsController.postListing);
+listingsRouter.patch('/:id', requireApprovedSeller, listingsController.patchListing);
+listingsRouter.delete('/:id', requireApprovedSeller, listingsController.removeListing);

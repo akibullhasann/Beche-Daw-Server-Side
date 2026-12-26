@@ -12,7 +12,8 @@ export type ListingStatus =
   | "approved"
   | "rejected"
   | "sold"
-  | "active";
+  | "active"
+  | "deleted"; // hidden by its seller, the record stays
 
 /** Shape stored in the MongoDB `listings` collection. */
 export interface ListingDocument {
@@ -71,6 +72,7 @@ export interface ListListingsQuery {
   maxPrice?: number;
   condition?: ListingCondition;
   location?: string;
+  isFeatured?: boolean;
   sort?: ListingSort;
   page?: number;
   limit?: number;
@@ -80,7 +82,6 @@ export interface ListListingsQuery {
 export interface AdminListListingsQuery extends ListListingsQuery {
   sellerId?: string;
   status?: ListingStatus;
-  isFeatured?: boolean;
 }
 
 /** Safe shape for cards/responses (no internal fields). */

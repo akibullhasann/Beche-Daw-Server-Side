@@ -50,6 +50,25 @@ export const loadTestimonials = async () =>
     ])
     .toArray();
 
+// Public: a seller's average rating and how many reviews they have.
+// Returns null when the seller has no reviews yet.
+export const loadSellerRating = async (sellerId: ObjectId) => {
+  const [rating] = await reviewsCollection
+    .aggregate<{ average: number; count: number }>([
+      { $match: { sellerId, isRemoved: { $ne: true } } },
+      {
+        $group: {
+          _id: null,
+          average: { $avg: "$rating" },
+          count: { $sum: 1 },
+        },
+      },
+      { $project: { _id: 0, average: { $round: ["$average", 1] }, count: 1 } },
+    ])
+    .toArray();
+  return rating ?? null;
+};
+
 // Admin: every review from every buyer (newest first).
 export const loadAllReviews = async (): Promise<ReviewDocument[]> =>
   reviewsCollection.find().sort({ createdAt: -1 }).toArray();

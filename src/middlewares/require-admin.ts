@@ -1,6 +1,8 @@
 import 'dotenv/config';
+import { ObjectId } from 'mongodb';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import type { NextFunction, Request, Response } from 'express';
+import { db } from '../config/db.ts';
 
 const authUrl = (
   process.env.BETTER_AUTH_URL ||
@@ -30,6 +32,17 @@ export async function requireAdmin(req: Request, res: Response, next: NextFuncti
     });
 
     if (payload.role !== 'admin' || typeof payload.sub !== 'string') {
+      res.status(403).json({ error: 'Forbidden' });
+      return;
+    }
+
+    // The token can be a few minutes old, so check the real user record too.
+    const admin = await db.collection('users').findOne({
+      _id: new ObjectId(payload.sub),
+      role: 'admin',
+      isBanned: { $ne: true },
+    });
+    if (!admin) {
       res.status(403).json({ error: 'Forbidden' });
       return;
     }

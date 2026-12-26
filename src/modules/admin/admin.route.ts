@@ -4,7 +4,7 @@ import categoriesController from '../categories/categories.controller.ts';
 import listingsController from '../listings/listings.controller.ts';
 import ordersController from '../orders/orders.controller.ts';
 import reviewsController from '../reviews/reviews.controller.ts';
-import { changeUserRole, getAllUsers } from './admin.controller.ts';
+import { changeUserRole, getAllUsers, getUserDetails } from './admin.controller.ts';
 
 export const adminRouter = Router();
 
@@ -12,6 +12,7 @@ adminRouter.use(requireAdmin);
 adminRouter.use(express.json());
 
 adminRouter.get('/users', getAllUsers);
+adminRouter.get('/users/:id', getUserDetails);
 adminRouter.patch('/users/:id', changeUserRole);
 
 adminRouter.get('/listings', listingsController.getAdminListings);

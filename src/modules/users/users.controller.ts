@@ -36,6 +36,8 @@ const patchMyProfile = async (req: Request, res: Response) => {
       phone: body.phone,
       address: body.address,
       profileImage: body.profileImage,
+      businessName: body.businessName,
+      businessDescription: body.businessDescription,
     });
     if (!result.ok) {
       res.status(result.status).json({ error: result.error });
