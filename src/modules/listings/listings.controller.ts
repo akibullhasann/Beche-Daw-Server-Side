@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import {
   createListing,
   loadAdminListings,
+  loadListingById,
   loadListings,
   loadSellerListings,
   setListingFeatured,
@@ -11,6 +12,20 @@ import {
 const getListings = async (_req: Request, res: Response) => {
   const listings = await loadListings();
   res.send({ data: listings });
+};
+
+const getListing = async (req: Request, res: Response) => {
+  try {
+    const listing = await loadListingById(String(req.params.id));
+    if (!listing) {
+      res.status(404).json({ error: "Listing not found." });
+      return;
+    }
+    res.json({ data: listing });
+  } catch (error) {
+    console.error("Could not load listing", error);
+    res.status(500).json({ error: "Could not load the listing." });
+  }
 };
 
 const getMyListings = async (_req: Request, res: Response) => {
@@ -97,6 +112,7 @@ const patchListingFeatured = async (req: Request, res: Response) => {
 
 export default {
   getAdminListings,
+  getListing,
   getListings,
   getMyListings,
   patchListingFeatured,

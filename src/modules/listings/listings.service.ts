@@ -1,4 +1,6 @@
 import { ObjectId } from "mongodb";
+import { categoriesCollection } from "../categories/categories.model.ts";
+import { usersCollection } from "../users/users.model.ts";
 import {
   listingsCollection,
   type CreateListingInput,
@@ -8,6 +10,29 @@ import {
 export const loadListings = async (): Promise<ListingDocument[]> => {
   const cursor = listingsCollection.find({ status: { $in: ["approved", "active"] } });
   return cursor.toArray();
+};
+
+// Public: one live listing for the details page. Every call adds 1 view.
+export const loadListingById = async (id: string) => {
+  if (!ObjectId.isValid(id)) return null;
+
+  const listing = await listingsCollection.findOneAndUpdate(
+    { _id: new ObjectId(id), status: { $in: ["approved", "active"] } },
+    { $inc: { views: 1 } },
+    { returnDocument: "after" }
+  );
+  if (!listing) return null;
+
+  // Only public seller fields, never email, phone or address.
+  const seller = await usersCollection.findOne(
+    { _id: listing.sellerId },
+    { projection: { _id: 0, name: 1, profileImage: 1, sellerStatus: 1 } }
+  );
+  const category = await categoriesCollection.findOne({
+    _id: listing.categoryId,
+  });
+
+  return { ...listing, seller, categoryName: category?.name };
 };
 
 // Load only the logged-in seller's own listings (newest first).
